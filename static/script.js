@@ -233,7 +233,23 @@ function calculatePromoDepth(pricePromo) {
     // Fix common OCR typos
     promo = promo.replace(/\b[Bb]ut\b/g, "Buy");
     promo = promo.replace(/\b[Gg][Rr][Tt]\b/g, "Get");
+    promo = promo.replace(/\b[Ss]ace\b/g, "Save");            // "Sace 40" -> "Save 40" (Dec 2026)
+    // "Now X, usual Y" / "Now X usual price Y" is a was/now pair (Dec 2026)
+    promo = promo.replace(/\busual(?:\s+price)?\b/gi, "was");
     promoLower = promo.toLowerCase();
+
+    // =========================================================
+    // "N off (with) minimum spend M" - the money-off applies to the whole
+    // basket of at least M, not to this bottle: depth = N / M (Dec 2026).
+    // Anything else in the text ("save up to X% vs city price") is a price
+    // claim, not the promotion, so this rule decides the row on its own.
+    // =========================================================
+    const mMinSpend = promo.match(/([0-9]+(?:\.[0-9]+)?)\s*off\s*(?:with\s*)?(?:a\s*)?min(?:imum)?\.?\s*spend\s*(?:of\s*)?[$£¥€]?\s*([0-9]+(?:\.[0-9]+)?)/i);
+    if (mMinSpend) {
+        const off = parseFloat(mMinSpend[1]);
+        const spend = parseFloat(mMinSpend[2]);
+        if (spend > 0 && off > 0 && off < spend) return parseFloat((off / spend * 100.0).toFixed(2));
+    }
 
     const discounts = [];
 
@@ -268,7 +284,8 @@ function calculatePromoDepth(pricePromo) {
     // Allows: "20% Off & Free Gift", "Buy 2 Save 15% Gift Bag", "Gift Set 20% Off"
     // Allows: "Buy N Get 1 Free Gift" / "Any N Get 1 Free Gift" — these are BOGO (free bottle), not GWP
     if (/gift/i.test(promo)) {
-        const hasDiscountSignal = /%|off|save|discount/i.test(promo);
+        // "Now X was Y & free gift" still carries a price discount (Dec 2026)
+        const hasDiscountSignal = /%|off|save|discount|\bwas\b/i.test(promo);
         const isBogoGift = /(?:buy|any)\s*\d+\s*(?:get|&\s*get)\s*\d+\s*free/i.test(promo) ||
                            /\d+\s*get\s*\d+\s*free/i.test(promo) ||
                            /get\s*\d+\s*free/i.test(promo);
@@ -701,9 +718,15 @@ function calculatePromoDepth(pricePromo) {
         }
     }
 
+    // Shelf price already discounted by a single-unit "N% off": a multi-buy
+    // "each" / "unit price" / "average" figure must not be compared with it,
+    // or the depth is understated (e.g. "2210 - 15% off; Buy 2 save 25% (1950 each)"
+    // gave 11.76% instead of 15%). Dec 2026.
+    const singleUnitPctOnShelf = /\d+(?:\.\d+)?\s*%\s*off/i.test(promo) && /(?:buy\s*2|2\s*for|for\s*2)/i.test(promo);
+
     // 13) X each
     const mEach = promo.match(/([0-9]+(?:\.[0-9]+)?)\s*each/i);
-    if (mEach && basePrice !== null) {
+    if (mEach && basePrice !== null && !singleUnitPctOnShelf) {
         const effUnit = parseFloat(mEach[1]);
         // Guard: if £ present and base > 10, likely currency mismatch (e.g. TWD base vs £ price)
         const hasGBP = /£/.test(promo);
@@ -714,7 +737,7 @@ function calculatePromoDepth(pricePromo) {
 
     // 14) Unit Price X
     const mUnit = promo.match(/Unit Price\s*([0-9]+(?:\.[0-9]+)?)/i);
-    if (mUnit && basePrice !== null) {
+    if (mUnit && basePrice !== null && !singleUnitPctOnShelf) {
         const effUnit = parseFloat(mUnit[1]);
         if (effUnit < basePrice) {
             addPct((1 - effUnit / basePrice) * 100.0);

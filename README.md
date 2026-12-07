@@ -20,6 +20,26 @@ A web-based tool designed to automatically calculate promotion depths from "Pric
 -   **Rules Documentation**: Includes a downloadable PDF of all calculation rules.
 -   **User-Friendly Interface**: Drag-and-drop file upload with clear instructions and example images.
 
+## Tests
+
+Regression cases live in `tests/cases.json`. Run them with Node:
+
+```bash
+node tests/run_tests.js
+```
+
+## Changelog
+
+### December 2026
+Found while calculating the WGS Nov'26 promotions:
+- "Now X, usual Y" and "Now X usual price Y" are read as was/now. They used to return 0%.
+- The OCR typo "Sace" is read as "Save".
+- "Now X was Y & free gift" keeps its was/now discount. The gift rule used to zero it.
+- When the shelf price is already reduced by a single-unit "N% off", a multi-buy "each" or "unit price" figure is no longer compared with it. "2210 - 15% off; Buy 2 save 25% (1950 each)" now gives 15%, not 11.76%.
+- "N off (with) minimum spend M" gives N / M. The saving applies to the whole spend, not to the bottle.
+
+Checked against the 2,504 entries in the existing Promo Lookup. The only values that change are two older "USUAL x NOW y" rows, which now get a was/now discount instead of 0%.
+
 ## Prerequisites
 
 -   A modern web browser (Chrome, Firefox, Safari, Edge).
